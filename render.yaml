@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: vibserver-phonepe-webhook
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: PHONEPE_CLIENT_ID
+        sync: false
+      - key: PHONEPE_CLIENT_VERSION
+        value: "1"
+      - key: PHONEPE_CLIENT_SECRET
+        sync: false
+      - key: PHONEPE_BASE_URL
+        value: https://api.phonepe.com/apis/pg
+      - key: PHONEPE_AUTH_URL
+        value: https://api.phonepe.com/apis/identity-manager/v1/oauth/token
+      - key: PHONEPE_REDIRECT_URL
+        sync: false
+      - key: PHONEPE_WEBHOOK_USERNAME
+        sync: false
+      - key: PHONEPE_WEBHOOK_PASSWORD
+        sync: false
+      - key: ADMIN_API_KEY
+        sync: false
