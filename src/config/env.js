@@ -28,6 +28,16 @@ const config = {
     webhookUsername: process.env.PHONEPE_WEBHOOK_USERNAME || "",
     webhookPassword: process.env.PHONEPE_WEBHOOK_PASSWORD || "",
   },
+  mainBackend: {
+    baseUrl: stripTrailingSlash(
+      process.env.MAIN_BACKEND_BASE_URL ||
+        "https://multimedia.anklegaming.biz/APIs/APIs.asmx",
+    ),
+    token: process.env.MAIN_BACKEND_TOKEN || "",
+    autoActivate:
+      String(process.env.MAIN_BACKEND_AUTO_ACTIVATE || "true").toLowerCase() !==
+      "false",
+  },
 };
 
 const isPhonePeConfigured = () =>
@@ -40,8 +50,12 @@ const isPhonePeConfigured = () =>
 const isWebhookAuthConfigured = () =>
   Boolean(config.phonepe.webhookUsername && config.phonepe.webhookPassword);
 
+const isMainBackendConfigured = () =>
+  Boolean(config.mainBackend.baseUrl && config.mainBackend.token);
+
 module.exports = {
   config,
   isPhonePeConfigured,
   isWebhookAuthConfigured,
+  isMainBackendConfigured,
 };

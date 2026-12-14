@@ -1,7 +1,9 @@
 const express = require("express");
 const { config } = require("../config/env");
 const { verifyWebhookAuthorization } = require("../utils/phonepe");
+const { activateSubscriptionInMainBackend } = require("../utils/mainBackend");
 const {
+  getOrder,
   upsertOrder,
   recordWebhookEvent,
   getRecentWebhookEvents,
@@ -11,7 +13,7 @@ const router = express.Router();
 
 // POST /webhook/phonepe
 // Configure this exact public HTTPS URL in PhonePe Business Dashboard -> Webhooks
-router.post("/phonepe", (req, res) => {
+router.post("/phonepe", async (req, res) => {
   try {
     const authHeader = req.get("Authorization") || "";
     const authCheck = verifyWebhookAuthorization(authHeader);
@@ -40,8 +42,40 @@ router.post("/phonepe", (req, res) => {
       : null;
 
     const transactionId = firstPaymentDetail?.transactionId || "";
+    const utr = firstPaymentDetail?.rail?.utr || "";
     const paymentMode = firstPaymentDetail?.paymentMode || "";
     const metaInfo = payload?.metaInfo || {};
+    const phone = String(metaInfo.udf1 || "").trim();
+    const planName = String(metaInfo.udf2 || "").trim();
+
+    let activation = { attempted: false, activated: false, reason: "not_completed" };
+
+    // Auto-activate subscription in main backend when payment completes (with idempotency).
+    if (event === "checkout.order.completed" || state === "COMPLETED") {
+      const existingOrder = merchantOrderId ? getOrder(merchantOrderId) : null;
+
+      if (existingOrder?.subscriptionActivated) {
+        activation = {
+          attempted: false,
+          activated: true,
+          reason: "already_activated",
+        };
+      } else {
+        try {
+          activation = await activateSubscriptionInMainBackend({
+            phone,
+            subscriptionName: planName,
+            utrNumber: utr || transactionId || merchantOrderId,
+          });
+        } catch (err) {
+          activation = {
+            attempted: true,
+            activated: false,
+            reason: err.message || "main_backend_request_failed",
+          };
+        }
+      }
+    }
 
     recordWebhookEvent({
       event,
@@ -50,8 +84,12 @@ router.post("/phonepe", (req, res) => {
       state,
       amount,
       transactionId,
+      utr,
       paymentMode,
+      phone,
+      planName,
       authVerified: !authCheck.skipped,
+      activation,
       payload,
     });
 
@@ -62,16 +100,19 @@ router.post("/phonepe", (req, res) => {
         lastEvent: event,
         amount,
         transactionId,
+        utr,
         paymentMode,
-        phone: metaInfo.udf1 || "",
-        planName: metaInfo.udf2 || "",
+        phone,
+        planName,
+        subscriptionActivated: Boolean(activation.activated),
+        activationResult: activation,
         webhookReceivedAt: new Date().toISOString(),
         rawWebhookPayload: payload,
       });
     }
 
     console.log(
-      `[WEBHOOK] Received PhonePe event=${event} merchantOrderId=${merchantOrderId || "N/A"} state=${state || "N/A"} authVerified=${!authCheck.skipped}`,
+      `[WEBHOOK] event=${event} merchantOrderId=${merchantOrderId || "N/A"} state=${state || "N/A"} authVerified=${!authCheck.skipped} activated=${Boolean(activation.activated)}`,
     );
 
     return res.status(200).json({
@@ -79,6 +120,7 @@ router.post("/phonepe", (req, res) => {
       received: true,
       event,
       merchantOrderId,
+      activation,
     });
   } catch (error) {
     console.error("[WEBHOOK] Error processing PhonePe webhook:", error);

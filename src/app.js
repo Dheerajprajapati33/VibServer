@@ -5,6 +5,7 @@ const {
   config,
   isPhonePeConfigured,
   isWebhookAuthConfigured,
+  isMainBackendConfigured,
 } = require("./config/env");
 const { getStats } = require("./store/paymentStore");
 const webhookRoutes = require("./routes/webhook");
@@ -56,6 +57,7 @@ app.get("/health", (_req, res) => {
     environment: config.nodeEnv,
     phonepeConfigured: isPhonePeConfigured(),
     webhookAuthConfigured: isWebhookAuthConfigured(),
+    mainBackendConfigured: isMainBackendConfigured(),
     uptimeSeconds: Math.floor(process.uptime()),
     stats: getStats(),
     timestamp: new Date().toISOString(),
